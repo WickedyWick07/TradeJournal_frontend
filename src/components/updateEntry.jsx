@@ -1,224 +1,70 @@
-import React, { useState, useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import api from '../services/api'; // Ensure this import is correct
-import Header from './Header';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, Navigate } from 'react-router-dom';
+import api from '../services/api';
+import Shell, { card, btn, input } from './Shell';
 
-const UpdateEntry = () => {
-  const location = useLocation();
+const inputs = [['pair', 'Pair', 'text'], ['date', 'Trade date', 'date'], ['entry_price', 'Entry price', 'number'],
+  ['stop_loss_price', 'Stop loss', 'number'], ['target_price', 'Target', 'number'], ['lot_size', 'Lot size', 'number']];
+const selects = [['direction', 'Direction', ['long', 'short']], ['result', 'Result', ['win', 'loss', 'break-even']]];
+
+export default function UpdateEntry() {
+  const entryId = useLocation().state?.entryId;
   const navigate = useNavigate();
   const [entry, setEntry] = useState(null);
-  const { entryId } = location.state;
-  const [error, setError] = useState({});
-  const [imagePreviews, setImagePreviews] = useState([]); // Store multiple image previews
+  const [files, setFiles] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    const fetchEntry = async () => {
-      if (entryId) {
-        try {
-          const response = await api.get(`api/fetch-journal-entry/${entryId}/`);
-          console.log(response.data);
-          setEntry(response.data);
-          if (response.data.image) {
-            setImagePreviews([response.data.image]); // Assuming the response has a single image
-          }
-        } catch (error) {
-          console.error('Failed to fetch entry', error);
-        }
-      } else {
-        console.error('No entry Id provided');
-        navigate('/dashboard');
-      }
-    };
+    if (entryId) api.get(`api/fetch-journal-entry/${entryId}/`).then((r) => setEntry(r.data)).catch(() => setError('Could not load this trade.'));
+  }, [entryId]);
 
-    fetchEntry();
-  }, []);
+  if (!entryId) return <Navigate to="/journal-history" replace />;
 
-  const getFullImageUrl = (imagePath) => {
-    if(!imagePath) return null;
-    if (imagePath.startsWith('media')) return imagePath;
-    return `${import.meta.env.VITE_API_URL}${imagePath}`
+  const bind = (name) => ({ name, value: entry[name] ?? '', className: input, onChange: (e) => setEntry({ ...entry, [name]: e.target.value }) });
 
-  }
-
-
-  const handleChange = (e) => {
-    const { name, value, type, files } = e.target;
-    if (type === 'file') {
-      if (files.length > 0) {
-        const fileArray = Array.from(files);
-        setEntry({ ...entry, [name]: fileArray }); // Store files in the entry state
-        const previewUrls = fileArray.map(file => URL.createObjectURL(file)); // Create preview URLs
-        setImagePreviews(previewUrls); // Update image previews
-      }
-    } else {
-      setEntry({ ...entry, [name]: value });
-    }
-  };
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (!entry || !entry.id) {
-      console.error("Invalid entry or entry ID");
-      return;
-    }
-
+    setSaving(true);
+    setError('');
+    const data = new FormData();
+    Object.entries(entry).forEach(([key, value]) => {
+      if (key === 'images' || key === 'image' || value === null) return;
+      if (value !== '' || key === 'textarea') data.append(key, value);
+    });
+    files.forEach((file) => data.append('image', file));
     try {
-      const formData = new FormData();
-      for (const key in entry) {
-        if (key === 'image') {
-          // Append multiple images to the FormData
-          if (Array.isArray(entry[key])) {
-            entry[key].forEach(file => formData.append(key, file));
-          }
-        } else if (entry[key]) {
-          formData.append(key, entry[key]);
-        }
-      }
-
-      await api.put(`api/update-journal-entry/${entry.id}/`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      await api.put(`api/update-journal-entry/${entry.id}/`, data, { headers: { 'Content-Type': 'multipart/form-data' } });
       navigate('/dashboard');
-    } catch (error) {
-      console.error('Error updating journal entry', error);
-      setError(error.response?.data || { general: 'An error occurred while updating the entry' });
+    } catch (err) {
+      console.error(err);
+      setError('Could not update the trade. Check the fields and try again.');
+      setSaving(false);
     }
   };
-
-  if (!entry) return (
-    <div className=' min-h-screen bg-gradient-to-br from-primaryColor to-secondaryColor'>
-      <div className='w-24 h-24 border rounded-full animate-spin  bg-blue-200 text-center flex justify-center'></div>
-      Loading
-    </div>
-  );
 
   return (
-    <div className="flex flex-col min-h-screen bg-gradient-to-br from-primaryColor to-secondaryColor text-white">
-      <Header />
-      <div className="max-w-2xl mx-auto bg-gray-800 p-6 rounded-lg shadow-lg">
-        <h2 className="text-3xl font-bold mb-6 text-center">Update Entry</h2>
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Entry Price */}
-          <div>
-            <label className="block text-lg mb-2" htmlFor="entryPrice">Entry Price:</label>
-            <input
-              name="entry_price"
-              onChange={handleChange}
-              value={entry.entry_price}
-              className="w-full p-3 rounded bg-gray-700 text-white focus:outline-none focus:ring focus:ring-blue-500"
-              type="number"
-              step="0.0001"
-            />
-            {error.entry_price && <p className="text-red-500 mt-1">{error.entry_price}</p>}
-          </div>
-
-          {/* Stop Loss Price */}
-          <div>
-            <label className="block text-lg mb-2" htmlFor="stopLossPrice">Stop Loss Price:</label>
-            <input
-              name="stop_loss_price"
-              onChange={handleChange}
-              value={entry.stop_loss_price}
-              className="w-full p-3 rounded bg-gray-700 text-white focus:outline-none focus:ring focus:ring-blue-500"
-              type="number"
-              step="0.0001"
-            />
-            {error.stop_loss_price && <p className="text-red-500 mt-1">{error.stop_loss_price}</p>}
-          </div>
-
-          {/* Target Price */}
-          <div>
-            <label className="block text-lg mb-2" htmlFor="targetPrice">Target Price:</label>
-            <input
-              name="target_price"
-              onChange={handleChange}
-              value={entry.target_price}
-              className="w-full p-3 rounded bg-gray-700 text-white focus:outline-none focus:ring focus:ring-blue-500"
-              type="number"
-              step="0.0001"
-            />
-            {error.target_price && <p className="text-red-500 mt-1">{error.target_price}</p>}
-          </div>
-
-          {/* Result */}
-          <div>
-            <label className="block text-lg mb-2" htmlFor="result">Result:</label>
-            <select
-              name="result"
-              onChange={handleChange}
-              value={entry.result}
-              className="w-full p-3 rounded bg-gray-700 text-white focus:outline-none focus:ring focus:ring-blue-500"
-            >
-              <option value="">Select Result</option>
-              <option value="win">Win</option>
-              <option value="loss">Loss</option>
-              <option value="break-even">Break-even</option>
-            </select>
-            {error.result && <p className="text-red-500 mt-1">{error.result}</p>}
-          </div>
-
-          {/* Pair */}
-          <div>
-            <label className="block text-lg mb-2" htmlFor="pair">Pair:</label>
-            <input
-              name="pair"
-              onChange={handleChange}
-              value={entry.pair}
-              className="w-full p-3 rounded bg-gray-700 text-white focus:outline-none focus:ring focus:ring-blue-500"
-              type="text"
-            />
-            {error.pair && <p className="text-red-500 mt-1">{error.pair}</p>}
-          </div>
-
-          {/* Date */}
-          <div>
-            <label className="block text-lg mb-2" htmlFor="date">Trade Date:</label>
-            <input
-              name="date"
-              onChange={handleChange}
-              value={entry.date}
-              className="w-full p-3 rounded bg-gray-700 text-white focus:outline-none focus:ring focus:ring-blue-500"
-              type="date"
-            />
-            {error.date && <p className="text-red-500 mt-1">{error.date}</p>}
-          </div>
-
-          {/* Image Upload */}
-          <div>
-            <label className="block text-lg mb-2" htmlFor="image">Trade (Image or PDF):</label>
-            <input
-              name="image"
-              onChange={handleChange}
-              multiple
-              type="file"
-              accept=".png, .jpg, .jpeg, .gif, .pdf"
-              className="w-full p-3 rounded bg-gray-700 text-white focus:outline-none focus:ring focus:ring-blue-500"
-            />
-            {imagePreviews.length > 0 && (
-              <div className="mt-4">
-                <h3 className="font-semibold mb-2">Image Previews:</h3>
-                {imagePreviews.map((preview, index) => (
-                  <img
-                    key={index}
-                    src={preview}
-                    alt={`Trade Preview ${index + 1}`}
-                    className="rounded max-w-full h-auto"
-                    style={{ maxHeight: '200px' }}
-                  />
-                ))}
-              </div>
-            )}
-            {error.image && <p className="text-red-500 mt-1">{error.image}</p>}
-          </div>
-
-          {/* Submit Button */}
-          <button type="submit" className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition duration-300">
-            Update Entry
-          </button>
+    <Shell title="Edit trade">
+      {error && <p role="alert" className="text-red-600">{error}</p>}
+      {!entry && !error && <p>Loading…</p>}
+      {entry && (
+        <form onSubmit={submit} className={`${card} max-w-3xl grid sm:grid-cols-2 gap-4`}>
+          {inputs.map(([name, label, type]) => <label key={name}>{label}<input type={type} step="any" {...bind(name)} /></label>)}
+          {selects.map(([name, label, options]) => (
+            <label key={name}>{label}
+              <select {...bind(name)}>
+                <option value="">Select</option>
+                {options.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </label>
+          ))}
+          <label className="sm:col-span-2">Notes<textarea rows="4" {...bind('textarea')} /></label>
+          <label className="sm:col-span-2">Add screenshots
+            <input type="file" accept="image/*,.pdf" multiple className={input} onChange={(e) => setFiles(Array.from(e.target.files))} />
+          </label>
+          <button className={`${btn} sm:col-span-2`} disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
         </form>
-      </div>
-    </div>
+      )}
+    </Shell>
   );
 }
-
-export default UpdateEntry;

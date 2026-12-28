@@ -1,94 +1,80 @@
-import {useState , useContext} from 'react'
-import AuthContext from '../context/AuthContext'
-import { useNavigate } from 'react-router-dom'
+import { useState, useContext } from 'react';
+import AuthContext from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+
+const fields = [
+  ['first_name', 'First name', 'text'],
+  ['last_name', 'Last name', 'text'],
+  ['email', 'Email', 'email'],
+  ['password', 'Password', 'password'],
+  ['username', 'Username', 'text'],
+];
 
 const Register = () => {
-    const [first_name, setFirstName] = useState('')
-    const [last_name, setLastName] = useState('')
-    const [email, setEmail] = useState('')
-    const [password, setPassword] = useState('')
-    const [username, setUsername] = useState('')
-    const {register, login} = useContext(AuthContext)
-    const navigate = useNavigate()
-    const [message, setMessage] = useState('')
+  const [form, setForm] = useState({ first_name: '', last_name: '', email: '', password: '', username: '' });
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const { register, login } = useContext(AuthContext);
+  const navigate = useNavigate();
 
-
-    const handleSubmit = async (e) => {
-        e.preventDefault()
-        try {
-            const response = await register(username, first_name, last_name, email, password)
-            if(response.success){
-              try {
-                    const loginResponse = await login(email, password)
-                   if (loginResponse.success) {
-                       navigate('/account-creation')
-                    } else {
-                        setMessage('Registration successful, but automatic login failed. Please log in manually.')
-                    }
-               } catch (loginError) {
-                   console.error("Error logging in after registration", loginError)
-                   setMessage('Registration successful, but automatic login failed. Please log in manually.')
-               }
-            }
-            }
-        catch (error) {
-            console.error("Error registering user", error.response ? error.response.data : "Error registering data")
-        }
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setMessage('');
+    const { username, first_name, last_name, email, password } = form;
+    try {
+      const response = await register(username, first_name, last_name, email, password);
+      if (!response.success) {
+        setMessage('Registration failed. Check your details and try again.');
+        return;
+      }
+      try {
+        const loginResponse = await login(email, password);
+        if (loginResponse.success) return navigate('/account-creation');
+      } catch (err) {
+        console.error('Error logging in after registration', err);
+      }
+      setMessage('Your account was created, but automatic login failed. Please log in.');
+    } catch (err) {
+      console.error('Error registering user', err.response ? err.response.data : err);
+      setMessage('Registration failed. Try again.');
+    } finally {
+      setLoading(false);
     }
+  };
 
   return (
-    <div className="flex flex-col min-h-screen bg-gradient-to-br from-slate-900 to-indigo-900 items-center justify-center px-4">
-    <div className="w-full max-w-md bg-slate-800 bg-opacity-70 rounded-lg shadow-xl p-8 border border-slate-700">
-      <form className='flex flex-col justify-center items-center ' onSubmit={handleSubmit}>
-      <h1 className='text-tertiaryColor text-xl m-2 font-semibold'>Register</h1>
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 text-black px-4 py-8">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-8">
+        <h1 className="text-2xl font-bold mb-6">Create your account</h1>
 
-        <label className='text-sm font-semibold text-white'>First Name</label>
-        <input 
-        type="text"
-        name='first_name'
-         className='m-2 p-2 rounded text-center '
-        value={first_name}
-        onChange={(e) => setFirstName(e.target.value)} />
-        <label className='text-sm font-semibold text-white'>Last Name</label>
-        <input 
-        type="text"
-        value={last_name}
-        name='last_name'
-         className='m-2 p-2 rounded text-center '
-        onChange={(e) => setLastName(e.target.value)} />
-        <label className='text-sm font-semibold text-white'>Email</label>
-        <input 
-        type="email"
-        value={email}
-        name='email'
-         className='m-2 p-2 rounded text-center '
-        onChange={(e) => setEmail(e.target.value)} />
-        <label className='text-sm font-semibold text-white'>Password</label>
-        <input 
-        type="password"
-        value={password}
-        name='password'
-         className='m-2 p-2 rounded text-center '
-        onChange={(e) => setPassword(e.target.value)} />
-        <label className='text-sm font-semibold text-white'>Username</label>
-        <input 
-        type="text"
-        value={username}
-        name='username'
-         className='m-2 p-2 rounded text-center '
-        onChange={(e) => setUsername(e.target.value)} />
-        <button className='bg-tertiaryColor mx-4 p-2 rounded font-bold' type='submit'>
-        Submit
-        </button>
-        
+        <form className="space-y-4" onSubmit={handleSubmit}>
+          {fields.map(([name, label, type]) => (
+            <label key={name} className="block text-sm font-medium">
+              {label}
+              <input type={type} name={name} value={form[name]} required
+                onChange={(e) => setForm({ ...form, [name]: e.target.value })}
+                className="mt-1 w-full p-3 rounded-md border border-slate-300 bg-white text-black focus:outline-none focus:ring-2 focus:ring-violet-600" />
+            </label>
+          ))}
 
+          {message && <p role="alert" className="text-sm text-red-600">{message}</p>}
 
-      </form>
-      {message && <p style={{ color: message.includes('successful') ? 'green' : 'red' }}>{message}</p>}
+          <button type="submit" disabled={loading}
+            className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white font-semibold py-3 rounded-md flex items-center justify-center">
+            {loading && <Loader2 size={18} className="mr-2 animate-spin" />}
+            {loading ? 'Creating account…' : 'Sign up'}
+          </button>
+        </form>
 
+        <p className="mt-6 text-center text-slate-600">
+          Already have an account?{' '}
+          <button onClick={() => navigate('/login')} className="text-violet-600 underline">Log in</button>
+        </p>
+      </div>
     </div>
-    </div>
-  )
-}
+  );
+};
 
-export default Register
+export default Register;

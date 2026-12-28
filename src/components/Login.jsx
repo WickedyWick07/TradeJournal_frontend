@@ -1,86 +1,65 @@
-import  { useState, useContext } from 'react';
+import { useState, useContext } from 'react';
 import AuthContext from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { LogIn } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+
+const input = 'w-full p-3 rounded-md border border-slate-300 bg-white text-black focus:outline-none focus:ring-2 focus:ring-violet-600';
 
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
   const { login } = useContext(AuthContext);
 
   const handleSubmit = async (e) => {
-    e.preventDefault(); // Prevent default form submission behavior
-
-    const result = await login(email, password);
-
-    if (result.success) {
-      navigate('/dashboard');
-    } else {
-      console.error('Login error:', result.error); // Log the error returned from the login function
+    e.preventDefault();
+    setLoading(true);
+    setError('');
+    try {
+      const result = await login(email, password);
+      if (result.success) return navigate('/dashboard');
+      console.error('Login error:', result.error);
+      setError('Login failed. Check your email and password, then try again.');
+    } catch (err) {
+      console.error('Login error:', err);
+      setError('Could not reach the server. Try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-gradient-to-br from-slate-900 to-indigo-900 items-center justify-center px-4">
-      <div className="w-full max-w-md bg-slate-800 bg-opacity-70 rounded-lg shadow-xl p-8 border border-slate-700">
-        <div className="flex justify-center mb-6">
-          <div className="bg-teal-500 p-3 rounded-full">
-            <LogIn size={32} className="text-white" />
-          </div>
-        </div>
-        
-        <h1 className="text-teal-300 text-2xl font-bold mb-6 text-center">Login to Your Account</h1>
-        
-        <form className="space-y-6" onSubmit={handleSubmit}>
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-white">Email Address</label>
-            <input
-              type="email"
-              className="w-full p-3 rounded-md bg-slate-700 border border-slate-600 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
-              name="email"
-              placeholder="youremail@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-          
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-white">Password</label>
-            <input
-              type="password"
-              className="w-full p-3 rounded-md bg-slate-700 border border-slate-600 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
-              name="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
-          
-          <div>
-            <button 
-              className="w-full bg-teal-500 hover:bg-teal-400 text-white font-semibold py-3 px-4 rounded-md transition-colors duration-300 shadow-md flex items-center justify-center"
-              type="submit"
-            >
-              <LogIn size={18} className="mr-2" />
-              Sign In
-            </button>
-          </div>
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 text-black px-4">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-8">
+        <h1 className="text-2xl font-bold mb-6">Log in to your account</h1>
+
+        <form className="space-y-4" onSubmit={handleSubmit}>
+          <label className="block text-sm font-medium">
+            Email address
+            <input type="email" className={`${input} mt-1`} value={email}
+              onChange={(e) => setEmail(e.target.value)} required />
+          </label>
+          <label className="block text-sm font-medium">
+            Password
+            <input type="password" className={`${input} mt-1`} value={password}
+              onChange={(e) => setPassword(e.target.value)} required />
+          </label>
+
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+
+          <button type="submit" disabled={loading}
+            className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white font-semibold py-3 rounded-md flex items-center justify-center">
+            {loading && <Loader2 size={18} className="mr-2 animate-spin" />}
+            {loading ? 'Logging in…' : 'Log in'}
+          </button>
         </form>
-        
-        <div className="mt-6 text-center">
-          <p className="text-white">
-            Don't have an account?{" "}
-            <button 
-              onClick={() => navigate('/register')}
-              className="text-teal-300 hover:text-teal-200 font-medium underline"
-            >
-              Sign up
-            </button>
-          </p>
-        </div>
+
+        <p className="mt-6 text-center text-slate-600">
+          Don’t have an account?{' '}
+          <button onClick={() => navigate('/register')} className="text-violet-600 underline">Sign up</button>
+        </p>
       </div>
     </div>
   );

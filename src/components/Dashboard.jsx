@@ -1,349 +1,198 @@
-import React, { useEffect, useState, useRef } from 'react';
-import Calendar from 'tui-calendar';
-import { Chart, registerables } from 'chart.js';
-import 'tui-calendar/dist/tui-calendar.css';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Header from './Header';
+import { Line } from 'react-chartjs-2';
+import { Chart, CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip } from 'chart.js';
 import api from '../services/api';
-import { PlusCircle, ChevronDown, ChevronUp } from 'lucide-react';
-import CombinedPerformanceChart from './CombinedPerformanceChart';
+import Shell, { card, btn, input } from './Shell';
 
+Chart.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
 
+const money = (n) => `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`;
+const tone = (n) => (n > 0 ? 'text-green-600' : n < 0 ? 'text-red-600' : 'text-slate-500');
+const sum = (list) => list.reduce((total, e) => total + (Number(e.pnl) || 0), 0);
+const groupBy = (list, key) => list.reduce((out, e) => ({ ...out, [key(e)]: [...(out[key(e)] || []), e] }), {});
 
-// Register Chart.js components
-Chart.register(...registerables);
-
-const Dashboard = () => {
+export default function Dashboard() {
   const navigate = useNavigate();
-  const [entries, setEntries] = useState([]); // All fetched entries
-   
-  const [selectedEntryId, setSelectedEntryId] = useState(null);
-  const calendarRef = useRef(null); // Create a ref for the calendar instance
-  const chartRef = useRef(null); // Create a ref for the chart instance
-  const [accounts, setAccounts] = useState([])
-
-   
-
-  const handleGoToJournalEntry = () => {
-    navigate('/journal-entry');
-  };
-
-  const getFullImageUrl = (imagePath) => {
-    if(!imagePath) return null;
-    if (imagePath.startsWith('trade-images')) return imagePath;
-    return `${imagePath}`
-
-  }
-
-  const fetchAccounts = async () => {
-    try {
-      const response = await api.get('api/fetch-accounts/');
-      console.log('account:', response.data);
-      setAccounts(response.data);
-    } catch (error) {
-      console.error('Error fetching accounts', error);
-      setError('Error fetching accounts');
-    }
-  };
-
-  const fetchJournalEntries = async () => {
-    try {
-      const response = await api.get('api/fetch-all-journal-entries/');
-      console.log(response.data)
-      const sortedEntries = response.data.sort((a,b) => new Date(b.date) - new Date(a.date));
-      setEntries(sortedEntries);
-      return response.data; // Return the entries for further processing
-    } catch (error) {
-      console.log('There was an error fetching the entries', error);
-    }
-  };
+  const [accounts, setAccounts] = useState([]);
+  const [accountId, setAccountId] = useState('');
+  const [entries, setEntries] = useState([]);
+  const [status, setStatus] = useState('loading');
+  const [month, setMonth] = useState(new Date());
+  const [openId, setOpenId] = useState(null);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    // Initialize the calendar after the component mounts
-    calendarRef.current = new Calendar('#calendar', {
-      defaultView: 'month',
-      useCreationPopup: false,
-      useDetailPopup: true,
-      isReadOnly: true,
-      month: {
-        daynames: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-        startDayOfWeek: 0,
-      },
-    });
+    api.get('api/fetch-accounts/').then((r) => setAccounts(r.data)).catch(console.error);
+  }, []);
 
-    const createPieChart = (data) => {
-      // Destroy previous chart if it exists
-      if (chartRef.current) {
-        chartRef.current.destroy();
-      }
-
-      const ctx = document.getElementById('myChart').getContext('2d');
-      // Only create the chart if there’s data
-      if (data && data.length > 0) {
-        chartRef.current = new Chart(ctx, {
-          type: 'pie',
-          data: {
-            labels: ['Wins', 'Losses', 'Break-Even'],
-            datasets: [{
-              label: 'Results',
-              data: data,
-              backgroundColor: [
-                'rgba(0, 255, 0, 0.8)',   // Green with 0.2 opacity
-                'rgba(255, 0, 0, 0.8)',   // Red with 0.2 opacity
-                'rgba(255, 255, 0, 0.8)', // Yellow with 0.2 opacity
-              ],
-              borderColor: [
-                'rgba(0, 255, 0, 1)',     // Solid Green
-                'rgba(255, 0, 0, 1)',     // Solid Red
-                'rgba(255, 255, 0, 1)',   // Solid Yellow
-              ],
-              borderWidth: 1,
-              
-            }],
-          },
-          options: {
-            responsive: true,
-            plugins: {
-              legend: {
-                display: true,
-                position: 'top',
-              },
-              tooltip: {
-                callbacks: {
-                  label: function (context) {
-                    let label = context.label || '';
-                    if (context.parsed !== null) {
-                      label += ': ' + context.parsed;
-                    }
-                    return label;
-                  }
-                }
-              }
-            }
-          },
-        });
-      } else {
-        console.log('No data available for chart rendering.');
-      }
-    };
-
-    const fetchChartData = async () => {
+  useEffect(() => {
+    let stale = false;
+    const load = async () => {
+      setStatus('loading');
       try {
-        const entriesData = await fetchJournalEntries(); // Fetch entries
-        console.log(entriesData.data)
-        const wins = entriesData.filter(entry => entry.result === 'win').length;
-        const losses = entriesData.filter(entry => entry.result === 'loss').length;
-        const breakeven = entriesData.filter(entry => entry.result === 'break-even').length;
-
-        const data = [wins, losses, breakeven];
-        createPieChart(data);
-        updateCalendarEvents(entriesData); // Update calendar events here
-      } catch (error) {
-        console.error('Failed to fetch chart data or create chart:', error);
-      }
-    };
-
-    fetchChartData();
-    fetchAccounts()
-
-    // Cleanup function to remove the calendar and chart instances when the component unmounts
-    return () => {
-      if (calendarRef.current) {
-        calendarRef.current.destroy();
-      }
-      if (chartRef.current) {
-        chartRef.current.destroy(); // Use the ref to destroy the chart
-      }
-    };
-  }, []); // Dependency array ensures it runs only once on mount
-
-  
-
-  const updateCalendarEvents = (entries) => {
-  if (calendarRef.current) {
-    calendarRef.current.clear(); // Clear existing events
-
-    // Create events from entries
-    const events = entries.map(entry => ({
-      id: entry.id,
-      title: `${entry.result} 
-              (P&L: ${entry.pnl})`, // Adding pnl to the title
-      start: entry.date, // Start time at the beginning of the day
-      end: new Date(new Date(entry.date).setHours(23, 59, 59)), // End time at the end of the day
-      color: entry.result === 'win' ? '#00ff00' : 
-             entry.result === 'loss' ? '#ff0000' : 
-             '#ffff00', // Yellow for break-even
-      isAllDay: true, // Mark as all-day event
-      category: 'allday' // Category for all-day events
-    }));
-
-    // Create schedules in the calendar
-    calendarRef.current.createSchedules(events);
-    calendarRef.current.render(true); // Render the calendar
-  }
-};
-
-
-  const toggleEntryView = (entryId) => {
-    setSelectedEntryId(prevId => prevId === entryId ? null : entryId);
-  };
-
-  const deleteEntry = async (entryId) => {
-    try {
-      if (entryId) {
-        const response = await api.delete(`api/delete-journal-entry/${entryId}/`); 
-        if (response.status === 204) {
-          console.log('Entry deleted successfully');
-          await fetchJournalEntries();
-          await fetchChartData()
-          await updateCalendarEvents(entries) // Ensure entries are refetched after deletion
+        let list;
+        if (accountId) {
+          let { data } = await api.get('api/journal-entries/', { params: { account_id: accountId } });
+          list = data.results;
+          while (data.next) {
+            ({ data } = await api.get(data.next));
+            list = list.concat(data.results);
+          }
+        } else {
+          list = (await api.get('api/fetch-all-journal-entries/')).data;
         }
+        if (stale) return;
+        setEntries([...list].sort((a, b) => a.date.localeCompare(b.date)));
+        setStatus('ready');
+      } catch (err) {
+        console.error(err);
+        if (!stale) setStatus('error');
       }
-    } catch (error) {
-      console.error('Failed to delete entry:', error);
+    };
+    load();
+    return () => { stale = true; };
+  }, [accountId, version]);
+
+  const remove = async (id) => {
+    if (!window.confirm('Delete this trade?')) return;
+    try {
+      await api.delete(`api/delete-journal-entry/${id}/`);
+      setVersion((v) => v + 1);
+    } catch (err) {
+      console.error(err);
+      window.alert('Could not delete the trade. Try again.');
     }
   };
 
-  const updateEntry = (entryId) => {
-    if (entryId) {
-      navigate(`/update-entry/${entryId}/`, { state: { entryId } });
-    } else {
-      console.error('No entry ID provided');
-    }
-  };
+  const wins = entries.filter((e) => e.result === 'win');
+  const losses = entries.filter((e) => e.result === 'loss');
+  const avgWin = wins.length ? sum(wins) / wins.length : 0;
+  const avgLoss = losses.length ? sum(losses) / losses.length : 0;
+  let running = 0, peak = 0, drawdown = 0;
+  const curve = entries.map((e) => {
+    running += Number(e.pnl) || 0;
+    peak = Math.max(peak, running);
+    drawdown = Math.max(drawdown, peak - running);
+    return running;
+  });
+  const stats = [
+    ['Net P&L', money(sum(entries)), tone(sum(entries))],
+    ['Win rate', wins.length + losses.length ? `${Math.round((100 * wins.length) / (wins.length + losses.length))}%` : '–'],
+    ['Profit factor', sum(losses) ? Math.abs(sum(wins) / sum(losses)).toFixed(2) : '–'],
+    ['Avg win / loss', `${money(avgWin)} / ${money(avgLoss)}`],
+    ['Max drawdown', money(-drawdown)],
+  ];
 
-  const goToPreviousMonth = () => {
-  if (calendarRef.current) {
-    calendarRef.current.prev();
-  }
-};
+  const days = groupBy(entries, (e) => e.date.slice(0, 10));
+  const year = month.getFullYear(), m = month.getMonth();
+  const prefix = `${year}-${String(m + 1).padStart(2, '0')}`;
+  const cells = [
+    ...Array(new Date(year, m, 1).getDay()).fill(null),
+    ...Array.from({ length: new Date(year, m + 1, 0).getDate() }, (_, i) => i + 1),
+  ];
+  const account = accounts.find((a) => String(a.id) === accountId);
 
-const goToCurrentMonth = () => {
-  if (calendarRef.current) {
-    calendarRef.current.today(); // Reset to the current month
-  }
-};
+  const actions = (
+    <div className="flex gap-2">
+      <select className={input} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+        <option value="">All accounts</option>
+        {accounts.map((a) => <option key={a.id} value={a.id}>{a.account_number} - {a.broker}</option>)}
+      </select>
+      <button className={`${btn} whitespace-nowrap`} onClick={() => navigate('/journal-entry')}>Add trade</button>
+    </div>
+  );
 
   return (
-<div className="flex flex-col min-h-screen bg-gradient-to-br from-slate-900 to-indigo-900 text-white">
-      <Header />
-      <main className="flex-grow p-6">
-        <div className="max-w-7xl mx-auto">
-          
-          <div className="flex justify-center items-center mb-8">
-            <button
-              onClick={handleGoToJournalEntry}
-              className="bg-teal-500 hover:bg-teal-400 text-white font-semibold py-3 px-6 rounded-full flex items-center transition-colors duration-300 shadow-lg"
-            >
-              <PlusCircle className="mr-2" size={24} />
-              Add New Entry
-            </button>
+    <Shell title="Dashboard" actions={actions}>
+      {account && <p className="text-slate-600">Account balance: ${account.account_balance}</p>}
+      {status === 'loading' && <p>Loading trades…</p>}
+      {status === 'error' && <p className="text-red-600">Could not load trades. Refresh to try again.</p>}
+      {status === 'ready' && (
+        <>
+          <div className="grid grid-cols-2 xl:grid-cols-5 gap-4">
+            {stats.map(([label, value, color]) => (
+              <div key={label} className={card}>
+                <p className="text-sm text-slate-500">{label}</p>
+                <p className={`text-xl font-bold mt-1 ${color || ''}`}>{value}</p>
+              </div>
+            ))}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-            <div className="bg-slate-800 bg-opacity-70 backdrop-filter backdrop-blur-lg rounded-lg shadow-xl p-6 border border-slate-700">
-              <h2 className="text-xl font-semibold mb-4 text-teal-300">Daily Trading Profit</h2>
-              <div className="bg-slate-700 bg-opacity-50 p-4 rounded-lg">
-                <CombinedPerformanceChart />
+          <div className="grid lg:grid-cols-3 gap-4">
+            <div className={`${card} lg:col-span-2`}>
+              <h2 className="font-semibold mb-3">{account ? 'Account balance over time' : 'Cumulative P&L'}</h2>
+              <div className="h-64">
+                <Line
+                  data={{ labels: entries.map((e) => e.date), datasets: [{ data: curve.map((v) => v + (Number(account?.initial_balance) || 0)), borderColor: '#7c3aed', backgroundColor: 'rgba(124,58,237,0.12)', fill: true, tension: 0.2 }] }}
+                  options={{ maintainAspectRatio: false }}
+                />
               </div>
             </div>
-            
-            <div className="bg-slate-800 bg-opacity-70 backdrop-filter backdrop-blur-lg rounded-lg shadow-xl p-6 border border-slate-700">
-              <h2 className="text-xl font-semibold mb-4 text-teal-300">Performance Chart</h2>
-              <div className="bg-slate-700 bg-opacity-50 p-4 rounded-lg">
-                <canvas id="myChart" className="min-h-[300px]"></canvas>
-              </div>
+            <div className={card}>
+              <h2 className="font-semibold mb-3">P&L by pair</h2>
+              {Object.entries(groupBy(entries, (e) => e.pair.toUpperCase())).map(([pair, list]) => (
+                <p key={pair} className="flex justify-between py-1">
+                  <span>{pair} ({list.length})</span>
+                  <span className={tone(sum(list))}>{money(sum(list))}</span>
+                </p>
+              ))}
             </div>
           </div>
 
-          <div className="bg-slate-800 bg-opacity-70 backdrop-filter backdrop-blur-lg rounded-lg shadow-xl p-6 mb-8 border border-slate-700">
-            <h2 className="text-xl font-semibold mb-4 text-teal-300">Calendar</h2>
-            <div className='flex justify-evenly mb-4'>
-              <button className='bg-teal-500 hover:bg-teal-400 text-white font-semibold py-2 px-4 rounded-full transition-colors duration-300 shadow-md' id="prevMonthButton" onClick={goToPreviousMonth}>Previous Month</button>
-              <button className='bg-teal-500 hover:bg-teal-400 text-white font-semibold py-2 px-4 rounded-full transition-colors duration-300 shadow-md' id="todayMonthButton" onClick={goToCurrentMonth}>Current Month</button>
+          <div className={card}>
+            <div className="flex items-center justify-between mb-3">
+              <button className={btn} aria-label="Previous month" onClick={() => setMonth(new Date(year, m - 1, 1))}>‹</button>
+              <h2 className="font-semibold text-center">
+                {month.toLocaleString('en', { month: 'long', year: 'numeric' })}
+                <span className={`ml-3 ${tone(sum(entries.filter((e) => e.date.startsWith(prefix))))}`}>
+                  {money(sum(entries.filter((e) => e.date.startsWith(prefix))))}
+                </span>
+              </h2>
+              <button className={btn} aria-label="Next month" onClick={() => setMonth(new Date(year, m + 1, 1))}>›</button>
             </div>
-            <div id="calendar" className="min-h-[300px] bg-slate-700 bg-opacity-50 rounded-lg p-4"></div>
+            <div className="grid grid-cols-7 gap-1 text-xs">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <span key={d} className="text-center text-slate-500">{d}</span>)}
+              {cells.map((day, i) => {
+                const list = days[`${prefix}-${String(day).padStart(2, '0')}`];
+                const total = list ? sum(list) : 0;
+                const bg = !list ? 'bg-slate-50' : total > 0 ? 'bg-green-100' : total < 0 ? 'bg-red-100' : 'bg-amber-100';
+                return day ? (
+                  <div key={i} className={`min-h-[4rem] rounded-lg p-1 overflow-hidden ${bg}`}>
+                    <span className="text-slate-500">{day}</span>
+                    {list && <p className={`font-bold ${tone(total)}`}>{money(total)}</p>}
+                    {list && <p className="text-slate-500">{list.length} trade{list.length > 1 ? 's' : ''}</p>}
+                  </div>
+                ) : <span key={i} />;
+              })}
+            </div>
           </div>
 
-          <div className="bg-slate-800 bg-opacity-70 backdrop-filter backdrop-blur-lg rounded-lg shadow-xl border border-slate-700">
-            <h2 className="text-xl font-semibold p-6 border-b border-slate-700 text-teal-300">Trade Entries</h2>
-            {entries.length === 0 ? (
-              <p className="p-6 text-gray-300">No entries found.</p>
-            ) : (
-              <ul className="divide-y divide-slate-700">
-                {entries.slice(0,5).map((entry) => (
-                  <li key={entry.id} className="p-6 hover:bg-slate-700 hover:bg-opacity-30 transition-colors duration-300">
-                    <div className="flex justify-between items-center">
-                      <span className="font-medium text-white">{entry.pair} - {entry.date}</span>
-                      <button
-                        onClick={() => toggleEntryView(entry.id)}
-                        className="text-teal-300 hover:text-teal-200 font-bold flex items-center transition-colors duration-300"
-                      >
-                        {selectedEntryId === entry.id ? (
-                          <>
-                            Close <ChevronUp className="ml-1" size={20} />
-                          </>
-                        ) : (
-                          <>
-                            View <ChevronDown className="ml-1" size={20} />
-                          </>
-                        )}
-                      </button>
+          <div className={card}>
+            <h2 className="font-semibold mb-2">Trades</h2>
+            {!entries.length && <p className="text-slate-500">No trades yet. Add your first one.</p>}
+            {[...entries].reverse().map((e) => (
+              <div key={e.id} className="border-t border-slate-100 py-3">
+                <button className="w-full flex justify-between gap-2 text-left" onClick={() => setOpenId(openId === e.id ? null : e.id)}>
+                  <span>{e.date} · {e.pair} · {e.direction}</span>
+                  <span className={`font-semibold ${tone(Number(e.pnl))}`}>{money(Number(e.pnl) || 0)}</span>
+                </button>
+                {openId === e.id && (
+                  <div className="mt-3 text-sm space-y-3">
+                    <p>Entry {e.entry_price}, stop {e.stop_loss_price}, target {e.target_price}, lot size {e.lot_size}, result {e.result}</p>
+                    {e.textarea && <p className="text-slate-600">{e.textarea}</p>}
+                    <div className="flex flex-wrap gap-2">
+                      {e.images?.map((img) => <img key={img.id} src={img.image_url} alt="Trade chart" className="w-48 rounded-lg" />)}
                     </div>
-                    {selectedEntryId === entry.id && (
-                      <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-slate-700 bg-opacity-30 rounded-lg">
-                        <div className="flex flex-col justify-center space-y-2">
-                          {['Entry Price', 'Stop Loss', 'Target', 'Lot Size', 'Result', 'PnL'].map((field) => {
-                            // Adjust key mapping for "Stop Loss" and "Target"
-                            const fieldKey = field === 'Stop Loss' ? 'stop_loss_price' : field === 'Target' ? 'target_price' : field.toLowerCase().replace(' ', '_');
-                            return (
-                              <p key={field} className='text-sm'>
-                                <span className="font-medium uppercase mr-2 text-teal-300">{field}:</span>
-                                {entry[fieldKey]}
-                              </p>
-                            );
-                          })}
-                        </div>
-                    
-                        <div className="flex justify-center items-center">
-                          {entry.images && entry.images.length > 0 && (
-                            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                              {entry.images.map((imageObj) => (
-                                <img
-                                  key={imageObj.id}
-                                  src={getFullImageUrl(imageObj.image_url)}
-                                  alt={`Trade Image ${imageObj.id}`}
-                                  className="rounded-md max-w-full h-auto border border-slate-600"
-                                />
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                    
-                        <div className="md:col-span-2 flex space-x-4 mt-4">
-                          <button
-                            onClick={() => updateEntry(entry.id)}
-                            className="bg-teal-500 hover:bg-teal-400 text-white font-semibold py-2 px-4 rounded-full transition-colors duration-300 shadow-md flex-grow"
-                          >
-                            Update
-                          </button>
-                          <button
-                            onClick={() => deleteEntry(entry.id)}
-                            className="bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-4 rounded-full transition-colors duration-300 shadow-md flex-grow"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+                    <button className={btn} onClick={() => navigate(`/update-entry/${e.id}/`, { state: { entryId: e.id } })}>Update</button>
+                    <button className="ml-3 text-red-600 font-semibold" onClick={() => remove(e.id)}>Delete</button>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
-        </div>
-      </main>
-    </div>  );
-};
-
-export default Dashboard
+        </>
+      )}
+    </Shell>
+  );
+}

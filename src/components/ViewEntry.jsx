@@ -1,127 +1,46 @@
-import React, { useEffect, useState } from 'react'
-import api from '../services/api'
-import {  useLocation, useNavigate } from 'react-router-dom'
-import { DollarSign, TrendingDown, TrendingUp, Calendar, BarChart2,ArrowLeft, Receipt, ReceiptText, Text } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, Navigate } from 'react-router-dom';
+import api from '../services/api';
+import Shell, { card, btn } from './Shell';
 
-const ViewEntry = () => {
-    const location = useLocation()
-    const {entryId} = location.state
-    const [entry, setEntry] = useState(null)
-    const navigate = useNavigate()
+const fields = [['date', 'Date'], ['pair', 'Pair'], ['direction', 'Direction'], ['result', 'Result'], ['pnl', 'PnL'],
+  ['entry_price', 'Entry price'], ['stop_loss_price', 'Stop loss'], ['target_price', 'Target'], ['lot_size', 'Lot size']];
 
-    
-    const getFullImageUrl = (imagePath) => {
-      if(!imagePath) return null;
-      if (imagePath.startsWith('trade-images')) return imagePath;
-      return `${imagePath}`
-  
-    }
-  
+export default function ViewEntry() {
+  const entryId = useLocation().state?.entryId;
+  const navigate = useNavigate();
+  const [entry, setEntry] = useState(null);
+  const [error, setError] = useState(false);
 
-    useEffect(() => {
-        const fetchEntry = async () => {
+  useEffect(() => {
+    if (entryId) api.get(`api/fetch-journal-entry/${entryId}/`).then((r) => setEntry(r.data)).catch(() => setError(true));
+  }, [entryId]);
 
-            try {
-                const response = await api.get(`api/fetch-journal-entry/${entryId}`)
-                console.log(response.data)
-                setEntry(response.data)
-            } catch (error) {
-                console.log("Error fetching ENtry", error)
-                
-            }
-        }
+  if (!entryId) return <Navigate to="/journal-history" replace />;
 
-        fetchEntry()
-    }, [])
-
-   
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primaryColor to-secondaryColor text-black">
-      <div className="max-w-2xl mx-auto bg-secondaryColor rounded-lg shadow-md overflow-hidden">
-        <h2 className="text-2xl font-semibold p-6 bg-tertiaryColor text-black">Trade Entry Details</h2>
-        <div className="p-6">
-          <button className='my-4 font-semibold bg-color bg-tertiaryColor rounded p-2' onClick={() => navigate('/journal-history')}  > <ArrowLeft size={20} /></button>
-          {entry ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-white p-4 rounded-lg shadow-sm">
-                  <h3 className="text-lg font-semibold mb-2 text-gray-800 flex items-center">
-                    <DollarSign size={20} className="mr-2 text-tertiaryColor" />
-                    Entry Price
-                  </h3>
-                  <p className="text-2xl font-bold text-gray-700">{entry.entry_price}</p>
-                </div>
-                <div className="bg-white p-4 rounded-lg shadow-sm">
-                  <h3 className="text-lg font-semibold mb-2 text-gray-800 flex items-center">
-                    <TrendingDown size={20} className="mr-2 text-red-500" />
-                    Stop Loss Price
-                  </h3>
-                  <p className="text-2xl font-bold text-gray-700">{entry.stop_loss_price}</p>
-                </div>
-                <div className="bg-white p-4 rounded-lg shadow-sm">
-                  <h3 className="text-lg font-semibold mb-2 text-gray-800 flex items-center">
-                    <TrendingUp size={20} className="mr-2 text-green-500" />
-                    Target Price
-                  </h3>
-                  <p className="text-2xl font-bold text-gray-700">{entry.target_price}</p>
-                </div>
-                <div className="bg-white p-4 rounded-lg shadow-sm">
-                  <h3 className="text-lg font-semibold mb-2 text-gray-800 flex items-center">
-                    <BarChart2 size={20} className="mr-2 text-blue-500" />
-                    Pair
-                  </h3>
-                  <p className="text-2xl font-bold text-gray-700">{entry.pair}</p>
-                </div>
-                <div className="bg-white p-4 rounded-lg shadow-sm">
-                  <h3 className="text-lg font-semibold mb-2 text-gray-800 flex items-center">
-                    <ReceiptText size={20} className="mr-2 text-blue-500" />
-                    Result
-                  </h3>
-                  <p className="text-2xl font-bold text-gray-700 uppercase">{entry.result}</p>
-                </div>
-                <div className="bg-white p-4 rounded-lg shadow-sm">
-                  <h3 className="text-lg font-semibold mb-2 text-gray-800 flex items-center">
-                    <Receipt size={20} className="mr-2 text-blue-500" />
-                    PnL
-                  </h3>
-                  <p className="text-2xl font-bold text-gray-700">{entry.pnl}</p>
-                </div>
+    <Shell title="Trade details" actions={<button className={btn} onClick={() => navigate('/journal-history')}>Back</button>}>
+      {error && <p className="text-red-600">Could not load this trade.</p>}
+      {!entry && !error && <p>Loading…</p>}
+      {entry && (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+            {fields.map(([key, label]) => (
+              <div key={key} className={card}>
+                <p className="text-sm text-slate-500">{label}</p>
+                <p className="text-xl font-bold">{entry[key] ?? '–'}</p>
               </div>
-              <div className="bg-white p-4 rounded-lg shadow-sm">
-                <h3 className="text-lg font-semibold mb-2 text-gray-800 flex items-center">
-                  <Calendar size={20} className="mr-2 text-purple-500" />
-                  Date
-                </h3>
-                <p className="text-2xl font-bold text-gray-700">{entry.date}</p>
-              </div>
-              <div className="bg-white p-4 rounded-lg shadow-sm">
-                <h3 className="text-lg font-semibold mb-2 text-gray-800 flex items-center">
-                  <Text size={20} className="mr-2 text-purple-500" />
-                  Thoughts
-                </h3>
-                <p className="text-md font-bold text-gray-700">{entry.textarea == null ? "No thoughts entered" : entry.textarea }</p>
-              </div>
-              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-        {entry.images.map((imageObj) => (
-          <img
-            key={imageObj.id}
-            src={getFullImageUrl(imageObj.image_url)}
-            alt={`Trade Image ${imageObj.id}`}
-            className="rounded-md max-w-full h-auto"
-          />
-        ))}
-      </div>
-    
-            </div>
-          ) : (
-            <div className="text-center py-8">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-tertiaryColor mx-auto"></div>
-              <p className="mt-4 text-xl text-gray-600">Loading...</p>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+            ))}
+          </div>
+          <div className={card}>
+            <h2 className="font-semibold mb-2">Notes</h2>
+            <p className="whitespace-pre-wrap">{entry.textarea || 'No notes entered.'}</p>
+          </div>
+          <div className="grid md:grid-cols-2 gap-4">
+            {entry.images?.map((img) => <img key={img.id} src={img.image_url} alt="Trade screenshot" className="rounded-xl" />)}
+          </div>
+        </>
+      )}
+    </Shell>
   );
-};
-export default ViewEntry
+}

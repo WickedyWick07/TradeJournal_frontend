@@ -1,122 +1,55 @@
-import React, { useEffect, useState } from 'react';
-import api from '../services/api';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import api from '../services/api';
+import Shell, { card, btn, input } from './Shell';
 
-const AccountCreation = () => {
-  const [accountNumber, setAccountNumber] = useState('');
-  const [accountBalance, setAccountBalance] = useState('');
-  const [broker, setBroker] = useState('');
-  const [error, setError] = useState(null);
+const brokers = ['IG GROUP', 'OANDA', 'XM', 'ETORO', 'SAXO BANK', 'PEPPERSTONE', 'INTERACTIVE BROKERS', 'AVATRADE', 'FP MARKETS'];
+
+export default function AccountCreation() {
   const navigate = useNavigate();
+  const [form, setForm] = useState({ account_number: '', account_balance: '', broker: '' });
+  const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const brokers = [
-    'IG GROUP', 
-    'OANDA',
-    'XM',
-    'ETORO',
-    'SAXO BANK', 
-    'PEPPERSTONE',
-    'INTERACTIVE BROKERS', 
-    'AVATRADE',
-    'FP MARKETS'
-  ];
+  useEffect(() => {
+    api.get('api/fetch-accounts/').then((r) => setCount(r.data.length)).catch(console.error);
+  }, []);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+  const bind = (name) => ({ value: form[name], required: true, className: input, onChange: (e) => setForm({ ...form, [name]: e.target.value }) });
 
-    if (name === 'account-number') {
-      setAccountNumber(value);
-    } else if (name === 'account-balance') {
-      setAccountBalance(value);
-    } else if (name === 'broker') {
-      setBroker(value);
-    }
-  };
-
-  const handleAccountCreation = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-
+    setLoading(true);
+    setError('');
     try {
-      setLoading(true);
-      const response = await api.post('api/create-account/', {
-        account_number: accountNumber,
-        account_balance: accountBalance,
-        broker: broker,
-      });
-      console.log(response.data);
-      if (response.status === 201) {
-        setLoading(false);
-        navigate('/dashboard');
-      }
+      await api.post('api/create-account/', form);
+      navigate('/dashboard');
     } catch (err) {
-      console.error('Error creating the account:', err);
-      setError('Failed to create account. Please try again.'); // Update error state
-      setLoading(false); // Ensure loading state is reset on error
+      console.error(err);
+      setError('Could not create the account. Try again.');
+      setLoading(false);
     }
   };
 
   return (
-    <div className='bg-primaryColor min-h-screen flex items-center justify-center '>
-      <div className='shadow-lg m-4 p-4 '>
-        <form className='flex flex-col justify-center items-center ' onSubmit={handleAccountCreation}>
-          <h1 className='text-tertiaryColor text-xl m-2 font-semibold uppercase'>Create journal for account</h1>
-
-          <label className='text-sm font-semibold text-white' htmlFor="account-number">Account Number</label>
-          <input
-            type="text"
-            value={accountNumber}
-            onChange={handleChange}
-            className='m-2 p-2 rounded text-center font-semibold'
-            maxLength={8}
-            name='account-number'
-            required // Optional: add required attribute
-          />
-
-          <label className='text-sm font-semibold text-white' htmlFor="account-balance">Initial Account Balance</label>
-          <input
-            type="number"
-            onChange={handleChange}
-            value={accountBalance}
-            className='m-2 p-2 rounded text-center font-semibold '
-            name='account-balance'
-            step='0.01'
-            required // Optional: add required attribute
-          />
-
-          <label className='text-sm font-semibold text-white' htmlFor="broker">Broker</label>
-          <select
-            name='broker'
-            onChange={handleChange}
-            className='m-2 p-2 rounded text-center font-semibold'
-            value={broker}
-            required // Optional: add required attribute
-          >
-            <option value="">Select your broker</option>
-            {brokers.map((broker, index) => (
-              <option key={index} value={broker}>
-                {broker}
-              </option>
-            ))}
-          </select>
-
-          {error && <p style={{ color: 'red' }}>{error}</p>} {/* Display error message */}
-
-          {/* Display the loading spinner when `loading` is true */}
-          {loading && (
-            <div className="text-center py-8">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-tertiaryColor mx-auto"></div>
-              <p className="mt-4 text-xl text-gray-600">Creating a new account...</p>
-            </div>
-          )}
-
-          <button className='bg-tertiaryColor mx-4 p-2 rounded font-bold' type='submit'>
-            Create Account
-          </button>
+    <Shell title="Accounts">
+      {count >= 3 ? (
+        <p className={card}>You have 3 accounts, which is the maximum.</p>
+      ) : (
+        <form onSubmit={submit} className={`${card} max-w-md space-y-4`}>
+          <label className="block">Account number<input type="text" maxLength={8} {...bind('account_number')} /></label>
+          <label className="block">Starting balance<input type="number" step="0.01" {...bind('account_balance')} /></label>
+          <label className="block">Broker
+            <select {...bind('broker')}>
+              <option value="">Select your broker</option>
+              {brokers.map((b) => <option key={b}>{b}</option>)}
+            </select>
+          </label>
+          {error && <p role="alert" className="text-red-600">{error}</p>}
+          <button className={`${btn} w-full`} disabled={loading}>{loading ? 'Creating account…' : 'Create account'}</button>
         </form>
-      </div>
-    </div>
+      )}
+    </Shell>
   );
-};
-
-export default AccountCreation;
+}
